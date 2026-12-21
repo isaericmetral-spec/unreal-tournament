@@ -1,5 +1,5 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..e8d8560 100644
+index 3efccda..1908d00 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
 @@ -224,7 +224,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
@@ -11,15 +11,31 @@ index 3efccda..e8d8560 100644
      private static let gameplayMovementKeyUsages: Set<Int> = [
          UIKeyboardHIDUsage.keyboardW.rawValue,
          UIKeyboardHIDUsage.keyboardA.rawValue,
-@@ -261,6 +261,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -261,6 +261,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var controllerSampleLastLogAt: [String: TimeInterval] = [:]
      private var controllerSampleWasActive: [String: Bool] = [:]
      private var menuKeyboardPanel: UIVisualEffectView?
 +    private var onScreenGamepad: GCVirtualController?
++    private static let onScreenGamepadKey = "ut99.onscreen.gamepad.enabled"
      private var menuKeyboardLetterButtons: [UIButton] = []
      private var menuKeyboardShifted = false
      private var menuKeyboardCompactOverride: Bool?
-@@ -1076,7 +1077,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -989,6 +991,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+         guard hostState != next else { return }
+         NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
+         hostState = next
++        if next == .running && onScreenGamepad == nil
++            && (UserDefaults.standard.object(forKey: Self.onScreenGamepadKey) as? Bool ?? true) {
++            // Apple's on-screen gamepad is on by default on this build.
++            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
++                guard let self, self.onScreenGamepad == nil else { return }
++                self.connectOnScreenGamepad()
++            }
++        }
+         updatePointerCapturePreference(reason: "host-state-\(next.rawValue)")
+         refreshHostMenu()
+         updateOnboardingPanel()
+@@ -1076,7 +1086,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var pointerSensitivity: Float {
          let defaults = UserDefaults.standard
          guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
@@ -28,7 +44,7 @@ index 3efccda..e8d8560 100644
      }
  
      private var pointerSensitivityTitle: String {
-@@ -1129,7 +1130,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1129,7 +1139,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      private func cyclePointerSensitivity() {
          let current = pointerSensitivity
@@ -37,7 +53,7 @@ index 3efccda..e8d8560 100644
              ?? Self.pointerSensitivityPresets[0]
          UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
          NSLog("UT99 pointer sensitivity value=%.2f", next)
-@@ -2802,6 +2803,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2802,6 +2812,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                      self?.toggleMenuTextKeyboard()
                  })
              }
@@ -56,7 +72,7 @@ index 3efccda..e8d8560 100644
          } else if hostState == .crashed && isGameDataReady() {
              stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
                  self?.closeHostMenuPanel()
-@@ -3019,6 +3032,140 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3019,6 +3041,146 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          NSLog("UT99 touch text keyboard dismissed mode=host-panel")
      }
  
@@ -67,9 +83,15 @@ index 3efccda..e8d8560 100644
 +        if let gamepad = onScreenGamepad {
 +            gamepad.disconnect()
 +            onScreenGamepad = nil
++            UserDefaults.standard.set(false, forKey: Self.onScreenGamepadKey)
 +            NSLog("UT99 on-screen gamepad disconnected")
 +            return
 +        }
++        UserDefaults.standard.set(true, forKey: Self.onScreenGamepadKey)
++        connectOnScreenGamepad()
++    }
++
++    private func connectOnScreenGamepad() {
 +        let configuration = GCVirtualController.Configuration()
 +        configuration.elements = [
 +            GCInputLeftThumbstick,
@@ -197,7 +219,7 @@ index 3efccda..e8d8560 100644
      private func toggleMenuTextKeyboard() {
          closeHostMenuPanel()
          if menuKeyboardPanel == nil {
-@@ -3094,7 +3241,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3094,7 +3256,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
              self?.showControlsInfo()
          })
@@ -206,7 +228,7 @@ index 3efccda..e8d8560 100644
          for value in [0.75, 1.0, 1.5, 2.0] {
              let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
              let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
-@@ -3232,9 +3379,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3232,9 +3394,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchScaleSlider = size
  
          let lookSensitivity = UISlider()
@@ -218,7 +240,7 @@ index 3efccda..e8d8560 100644
          lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
          lookSensitivity.accessibilityLabel = "Look sensitivity"
          lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
-@@ -3489,7 +3636,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3489,7 +3651,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      }
  
      private func controlsSummary() -> String {
