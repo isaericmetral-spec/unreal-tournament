@@ -57,6 +57,26 @@ def prepare(game):
     return release
 
 
+def apply_local_patches(game, release):
+    """Personal changes kept in patches/<game>/*.patch: download the release source once,
+    apply them and commit inside that download, so the build uses them and PadMint's
+    clean-checkout check still passes when make() reuses the folder."""
+    patches = sorted((Path(__file__).resolve().parents[1] / "patches" / game).glob("*.patch"))
+    if not patches:
+        return
+    source, _ref, _assets = cli.release_source(game, release=release, platform_name="ios")
+    git = ["git", "-C", str(source)]
+    if subprocess.run(git + ["log", "-1", "--format=%s"], capture_output=True, text=True).stdout.strip() \
+            == "Local patches":
+        return
+    for patch in patches:
+        print(f"Applying {patch.name}", flush=True)
+        subprocess.run(git + ["apply", "--whitespace=nowarn", str(patch)], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["-c", "user.name=Local build", "-c", "user.email=build@localhost",
+                          "commit", "-q", "-m", "Local patches"], check=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", nargs="?")
@@ -75,6 +95,7 @@ def main(argv=None):
             for name in ("CI", "GITHUB_ACTIONS", "GITHUB_REF", "GITHUB_REF_NAME", "GITHUB_HEAD_REF",
                          "GITHUB_BASE_REF", "GITHUB_EVENT_NAME", "GITHUB_SHA"):
                 os.environ.pop(name, None)
+            apply_local_patches(args.game, release)
             return cli.make(args.game, "ios", None, args.out.resolve(), release=release)
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:

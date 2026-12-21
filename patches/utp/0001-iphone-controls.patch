@@ -1,0 +1,242 @@
+diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
+index 3efccda..e8d8560 100644
+--- a/Sources/UT99Host/GameViewController.swift
++++ b/Sources/UT99Host/GameViewController.swift
+@@ -224,7 +224,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+     private static let touchInputEnabledKey = "ut99.touch.enabled"
+     private static let pointerCaptureEnabledKey = "ut99.pointer.capture.enabled"
+     private static let pointerSensitivityKey = "ut99.pointer.sensitivity"
+-    private static let pointerSensitivityPresets: [Float] = [0.20, 0.35, 0.50, 0.75, 1.00]
++    private static let pointerSensitivityPresets: [Float] = [0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00]
+     private static let gameplayMovementKeyUsages: Set<Int> = [
+         UIKeyboardHIDUsage.keyboardW.rawValue,
+         UIKeyboardHIDUsage.keyboardA.rawValue,
+@@ -261,6 +261,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+     private var controllerSampleLastLogAt: [String: TimeInterval] = [:]
+     private var controllerSampleWasActive: [String: Bool] = [:]
+     private var menuKeyboardPanel: UIVisualEffectView?
++    private var onScreenGamepad: GCVirtualController?
+     private var menuKeyboardLetterButtons: [UIButton] = []
+     private var menuKeyboardShifted = false
+     private var menuKeyboardCompactOverride: Bool?
+@@ -1076,7 +1077,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+     private var pointerSensitivity: Float {
+         let defaults = UserDefaults.standard
+         guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
+-        return max(0.20, min(1.00, defaults.float(forKey: Self.pointerSensitivityKey)))
++        return max(0.05, min(1.00, defaults.float(forKey: Self.pointerSensitivityKey)))
+     }
+ 
+     private var pointerSensitivityTitle: String {
+@@ -1129,7 +1130,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+ 
+     private func cyclePointerSensitivity() {
+         let current = pointerSensitivity
+-        let next = Self.pointerSensitivityPresets.first { $0 > current + 0.01 }
++        let next = Self.pointerSensitivityPresets.first { $0 > current + 0.001 }
+             ?? Self.pointerSensitivityPresets[0]
+         UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
+         NSLog("UT99 pointer sensitivity value=%.2f", next)
+@@ -2802,6 +2803,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+                     self?.toggleMenuTextKeyboard()
+                 })
+             }
++            stack.addArrangedSubview(hostPanelButton(
++                onScreenGamepad != nil ? "HIDE APPLE ON-SCREEN GAMEPAD" : "SHOW APPLE ON-SCREEN GAMEPAD",
++                symbol: "gamecontroller.fill"
++            ) { [weak self] in
++                self?.toggleOnScreenGamepad()
++            })
++            stack.addArrangedSubview(hostPanelButton(
++                menuKeyboardPanel != nil ? "CLOSE SHORTCUT KEYS" : "SHORTCUT KEYS",
++                symbol: "command"
++            ) { [weak self] in
++                self?.toggleShortcutKeyboard()
++            })
+         } else if hostState == .crashed && isGameDataReady() {
+             stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
+                 self?.closeHostMenuPanel()
+@@ -3019,6 +3032,140 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+         NSLog("UT99 touch text keyboard dismissed mode=host-panel")
+     }
+ 
++    /// Apple's own on-screen gamepad. UTP sees it as an extended controller,
++    /// so it gets the full controller mapping and UTP's touch layer auto-hides.
++    private func toggleOnScreenGamepad() {
++        closeHostMenuPanel()
++        if let gamepad = onScreenGamepad {
++            gamepad.disconnect()
++            onScreenGamepad = nil
++            NSLog("UT99 on-screen gamepad disconnected")
++            return
++        }
++        let configuration = GCVirtualController.Configuration()
++        configuration.elements = [
++            GCInputLeftThumbstick,
++            GCInputRightThumbstick,
++            GCInputButtonA,
++            GCInputButtonB,
++            GCInputButtonX,
++            GCInputButtonY,
++            GCInputLeftTrigger,
++            GCInputRightTrigger,
++            GCInputButtonMenu,
++            GCInputButtonOptions,
++        ]
++        let gamepad = GCVirtualController(configuration: configuration)
++        onScreenGamepad = gamepad
++        gamepad.connect { error in
++            NSLog("UT99 on-screen gamepad connect error=%@", error?.localizedDescription ?? "none")
++        }
++    }
++
++    private func toggleShortcutKeyboard() {
++        closeHostMenuPanel()
++        if menuKeyboardPanel == nil {
++            showShortcutKeyboard()
++        } else {
++            closeMenuTextKeyboard()
++        }
++    }
++
++    /// Game shortcut keys: each tap sends a real key press and release through
++    /// the same SDL hardware-key path as a Bluetooth keyboard, so the player's
++    /// User.ini bindings (console, talk, weapons, F-keys) work in both modes.
++    private func showShortcutKeyboard() {
++        closeHostMenuPanel()
++        guard menuKeyboardPanel == nil else { return }
++        let compact = traitCollection.userInterfaceIdiom == .phone
++        let keyFontSize: CGFloat = compact ? 11 : 14
++
++        let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
++        panel.layer.cornerRadius = 18
++        panel.layer.masksToBounds = true
++        panel.translatesAutoresizingMaskIntoConstraints = false
++
++        let title = UILabel()
++        title.text = "SHORTCUT KEYS"
++        title.textColor = UIColor.white.withAlphaComponent(0.78)
++        title.font = .monospacedSystemFont(ofSize: compact ? 10 : 12, weight: .semibold)
++        let close = menuKeyboardKey("CLOSE", fontSize: keyFontSize) { [weak self] in
++            self?.closeMenuTextKeyboard()
++        }
++        let header = UIStackView(arrangedSubviews: [title, close])
++        header.axis = .horizontal
++        header.alignment = .center
++        header.spacing = 12
++
++        func usage(_ value: UIKeyboardHIDUsage) -> Int { value.rawValue }
++        var letterUsages: [String: Int] = [:]
++        for (offset, character) in "ABCDEFGHIJKLMNOPQRSTUVWXYZ".enumerated() {
++            letterUsages[String(character)] = usage(.keyboardA) + offset
++        }
++        for (offset, character) in "123456789".enumerated() {
++            letterUsages[String(character)] = usage(.keyboard1) + offset
++        }
++        letterUsages["0"] = usage(.keyboard0)
++        let fKeys: [UIKeyboardHIDUsage] = [.keyboardF1, .keyboardF2, .keyboardF3, .keyboardF4, .keyboardF5, .keyboardF6,
++                                          .keyboardF7, .keyboardF8, .keyboardF9, .keyboardF10, .keyboardF11, .keyboardF12]
++        var topRow: [(String, Int)] = [("ESC", usage(.keyboardEscape)), ("~", usage(.keyboardGraveAccentAndTilde)),
++                                       ("TAB", usage(.keyboardTab))]
++        for (index, key) in fKeys.enumerated() {
++            topRow.append(("F\(index + 1)", usage(key)))
++        }
++        var keyRows: [[(String, Int)]] = [topRow]
++        for characters in ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"] {
++            keyRows.append(characters.map { (String($0), letterUsages[String($0)]!) })
++        }
++        keyRows.append([("SPACE", usage(.keyboardSpacebar)), ("DEL", usage(.keyboardDeleteOrBackspace)),
++                        ("←", usage(.keyboardLeftArrow)), ("↑", usage(.keyboardUpArrow)),
++                        ("↓", usage(.keyboardDownArrow)), ("→", usage(.keyboardRightArrow)),
++                        ("ENTER", usage(.keyboardReturnOrEnter))])
++
++        let rows = UIStackView()
++        rows.axis = .vertical
++        rows.spacing = compact ? 3 : 6
++        for keys in keyRows {
++            let row = UIStackView()
++            row.axis = .horizontal
++            row.distribution = .fillEqually
++            row.spacing = compact ? 3 : 5
++            for (label, keyUsage) in keys {
++                let button = menuKeyboardKey(label, fontSize: keyFontSize) { [weak self] in
++                    guard let self else { return }
++                    self.engineBridge.publishHardwareKey(usage: keyUsage, pressed: true)
++                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
++                        self?.engineBridge.publishHardwareKey(usage: keyUsage, pressed: false)
++                    }
++                }
++                button.titleLabel?.adjustsFontSizeToFitWidth = true
++                row.addArrangedSubview(button)
++            }
++            row.heightAnchor.constraint(equalToConstant: compact ? 30 : 40).isActive = true
++            rows.addArrangedSubview(row)
++        }
++
++        let stack = UIStackView(arrangedSubviews: [header, rows])
++        stack.axis = .vertical
++        stack.spacing = compact ? 6 : 10
++        stack.translatesAutoresizingMaskIntoConstraints = false
++        panel.contentView.addSubview(stack)
++        view.addSubview(panel)
++        NSLayoutConstraint.activate([
++            panel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: compact ? 8 : 18),
++            panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: compact ? -8 : -18),
++            panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: compact ? -8 : -18),
++            stack.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor, constant: compact ? 8 : 14),
++            stack.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor, constant: compact ? -8 : -14),
++            stack.topAnchor.constraint(equalTo: panel.contentView.topAnchor, constant: compact ? 8 : 12),
++            stack.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor, constant: compact ? -8 : -14),
++        ])
++        menuKeyboardPanel = panel
++        view.bringSubviewToFront(panel)
++        view.bringSubviewToFront(menuButton)
++        NSLog("UT99 shortcut keyboard presented compact=%@", compact ? "true" : "false")
++    }
++
+     private func toggleMenuTextKeyboard() {
+         closeHostMenuPanel()
+         if menuKeyboardPanel == nil {
+@@ -3094,7 +3241,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+             UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
+             self?.showControlsInfo()
+         })
+-        let sensitivity = max(0.25, min(3.0, UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity")))
++        let sensitivity = max(0.1, min(3.0, UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity")))
+         for value in [0.75, 1.0, 1.5, 2.0] {
+             let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
+             let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
+@@ -3232,9 +3379,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+         touchScaleSlider = size
+ 
+         let lookSensitivity = UISlider()
+-        lookSensitivity.minimumValue = 0.5
++        lookSensitivity.minimumValue = 0.1
+         lookSensitivity.maximumValue = 3.0
+-        lookSensitivity.value = Float(max(0.5, min(3.0, UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity"))))
++        lookSensitivity.value = Float(max(0.1, min(3.0, UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity"))))
+         lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
+         lookSensitivity.accessibilityLabel = "Look sensitivity"
+         lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
+@@ -3489,7 +3636,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+     }
+ 
+     private func controlsSummary() -> String {
+-        let sensitivity = max(0.25, min(3.0, UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity")))
++        let sensitivity = max(0.1, min(3.0, UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity")))
+         let invert = UserDefaults.standard.bool(forKey: "ut99.input.invertLookY")
+         let sensitivityText = String(format: "%.2gx", sensitivity)
+         let configuration = UT99TouchConfiguration.load()
+diff --git a/Tests/test_host_state_and_data_menu.sh b/Tests/test_host_state_and_data_menu.sh
+index 16bed3b..f22841e 100755
+--- a/Tests/test_host_state_and_data_menu.sh
++++ b/Tests/test_host_state_and_data_menu.sh
+@@ -219,7 +219,7 @@ rg -Fq 'input.mouseMovedHandler' Sources/UT99Host/GameViewController.swift
+ rg -Fq 'self?.pointerCaptureRoutingActive == true' Sources/UT99Host/GameViewController.swift
+ rg -Fq 'CAPTURE MOUSE / TRACKPAD' Sources/UT99Host/GameViewController.swift
+ rg -Fq 'private static let pointerSensitivityKey = "ut99.pointer.sensitivity"' Sources/UT99Host/GameViewController.swift
+-rg -Fq 'private static let pointerSensitivityPresets: [Float] = [0.20, 0.35, 0.50, 0.75, 1.00]' Sources/UT99Host/GameViewController.swift
++rg -Fq 'private static let pointerSensitivityPresets: [Float] = [0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00]' Sources/UT99Host/GameViewController.swift
+ rg -Fq '"CHANGE MOUSE / TRACKPAD SPEED · \(Int((pointerSensitivity * 100).rounded()))%"' Sources/UT99Host/GameViewController.swift
+ rg -Fq 'if isPointerCaptureEnabled {' Sources/UT99Host/GameViewController.swift
+ rg -Fq 'touchControlsVisible ? "HIDE TOUCH CONTROLS" : "SHOW TOUCH CONTROLS"' Sources/UT99Host/GameViewController.swift
