@@ -1,5 +1,5 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..1908d00 100644
+index 3efccda..bc871f9 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
 @@ -224,7 +224,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
@@ -20,7 +20,15 @@ index 3efccda..1908d00 100644
      private var menuKeyboardLetterButtons: [UIButton] = []
      private var menuKeyboardShifted = false
      private var menuKeyboardCompactOverride: Bool?
-@@ -989,6 +991,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -597,6 +599,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+ 
+     override func viewDidLoad() {
+         super.viewDidLoad()
++        applySlowAimDefaultsOnce()
+         controllerUserInteractionEnabled = false
+         NSLog("UT99 controller event root active uiInteraction=false")
+         // The game shell and EctoPad reference are deliberately dark. Pinning
+@@ -989,6 +992,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          guard hostState != next else { return }
          NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
          hostState = next
@@ -35,7 +43,7 @@ index 3efccda..1908d00 100644
          updatePointerCapturePreference(reason: "host-state-\(next.rawValue)")
          refreshHostMenu()
          updateOnboardingPanel()
-@@ -1076,7 +1086,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1076,7 +1087,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var pointerSensitivity: Float {
          let defaults = UserDefaults.standard
          guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
@@ -44,7 +52,7 @@ index 3efccda..1908d00 100644
      }
  
      private var pointerSensitivityTitle: String {
-@@ -1129,7 +1139,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1129,7 +1140,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      private func cyclePointerSensitivity() {
          let current = pointerSensitivity
@@ -53,7 +61,7 @@ index 3efccda..1908d00 100644
              ?? Self.pointerSensitivityPresets[0]
          UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
          NSLog("UT99 pointer sensitivity value=%.2f", next)
-@@ -2802,6 +2812,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2802,6 +2813,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                      self?.toggleMenuTextKeyboard()
                  })
              }
@@ -72,10 +80,24 @@ index 3efccda..1908d00 100644
          } else if hostState == .crashed && isGameDataReady() {
              stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
                  self?.closeHostMenuPanel()
-@@ -3019,6 +3041,146 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3019,6 +3042,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          NSLog("UT99 touch text keyboard dismissed mode=host-panel")
      }
  
++    /// One-time move to slow, steady aim for controller and touch look:
++    /// low sensitivity and no acceleration. Later changes in the settings stay.
++    private func applySlowAimDefaultsOnce() {
++        let defaults = UserDefaults.standard
++        let marker = "ut99.local.slowAimDefaults.v1"
++        guard !defaults.bool(forKey: marker) else { return }
++        defaults.set(0.15, forKey: "ut99.input.lookSensitivity")
++        var configuration = UT99TouchConfiguration.load(from: defaults)
++        configuration.lookAcceleration = 0
++        configuration.save(to: defaults)
++        defaults.set(true, forKey: marker)
++        NSLog("UT99 slow aim defaults applied sensitivity=0.15 acceleration=0")
++    }
++
 +    /// Apple's own on-screen gamepad. UTP sees it as an extended controller,
 +    /// so it gets the full controller mapping and UTP's touch layer auto-hides.
 +    private func toggleOnScreenGamepad() {
@@ -219,7 +241,7 @@ index 3efccda..1908d00 100644
      private func toggleMenuTextKeyboard() {
          closeHostMenuPanel()
          if menuKeyboardPanel == nil {
-@@ -3094,7 +3256,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3094,7 +3271,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
              self?.showControlsInfo()
          })
@@ -228,7 +250,7 @@ index 3efccda..1908d00 100644
          for value in [0.75, 1.0, 1.5, 2.0] {
              let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
              let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
-@@ -3232,9 +3394,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3232,9 +3409,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchScaleSlider = size
  
          let lookSensitivity = UISlider()
@@ -240,7 +262,7 @@ index 3efccda..1908d00 100644
          lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
          lookSensitivity.accessibilityLabel = "Look sensitivity"
          lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
-@@ -3489,7 +3651,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3489,7 +3666,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      }
  
      private func controlsSummary() -> String {
