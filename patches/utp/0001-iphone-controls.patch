@@ -249,6 +249,32 @@ index 3efccda..1908d00 100644
          let invert = UserDefaults.standard.bool(forKey: "ut99.input.invertLookY")
          let sensitivityText = String(format: "%.2gx", sensitivity)
          let configuration = UT99TouchConfiguration.load()
+diff --git a/Sources/UT99Host/UT99EngineBridge.swift b/Sources/UT99Host/UT99EngineBridge.swift
+index 36f349f..44a92db 100644
+--- a/Sources/UT99Host/UT99EngineBridge.swift
++++ b/Sources/UT99Host/UT99EngineBridge.swift
+@@ -541,7 +541,7 @@ final class UT99EngineBridge {
+     }
+ 
+     func publishTouchLook(_ value: CGPoint, active: Bool) {
+-        let sensitivity = max(0.25, min(3.0, UserDefaults.standard.double(forKey: SettingsKey.lookSensitivity)))
++        let sensitivity = max(0.1, min(3.0, UserDefaults.standard.double(forKey: SettingsKey.lookSensitivity)))
+         let invertY = UserDefaults.standard.bool(forKey: SettingsKey.invertLookY)
+         let tuned = UT99TouchInputTuning.transformedLook(
+             value,
+diff --git a/Sources/UT99Host/UT99TouchConfiguration.swift b/Sources/UT99Host/UT99TouchConfiguration.swift
+index 29447e4..3094e52 100644
+--- a/Sources/UT99Host/UT99TouchConfiguration.swift
++++ b/Sources/UT99Host/UT99TouchConfiguration.swift
+@@ -179,7 +179,7 @@ enum UT99TouchInputTuning {
+         let magnitude = hypot(value.x, value.y)
+         guard Double(magnitude) > config.lookDeadZone else { return CGPoint(x: 0, y: 0) }
+ 
+-        let clampedSensitivity = min(max(sensitivity, 0.25), 3.0)
++        let clampedSensitivity = min(max(sensitivity, 0.1), 3.0)
+         // Pan deltas are normalized against the live look surface. Scale their
+         // speed into a bounded curve so slow aim stays precise while a quick
+         // swipe can still turn fast enough for UT combat.
 diff --git a/Tests/test_host_state_and_data_menu.sh b/Tests/test_host_state_and_data_menu.sh
 index 16bed3b..f22841e 100755
 --- a/Tests/test_host_state_and_data_menu.sh
