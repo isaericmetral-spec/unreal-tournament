@@ -1,5 +1,5 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..255c5d7 100644
+index 3efccda..d3074d2 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
 @@ -224,7 +224,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
@@ -33,8 +33,8 @@ index 3efccda..255c5d7 100644
          NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
          hostState = next
 +        if next == .running && onScreenGamepad == nil
-+            && (UserDefaults.standard.object(forKey: Self.onScreenGamepadKey) as? Bool ?? true) {
-+            // Apple's on-screen gamepad is on by default on this build.
++            && (UserDefaults.standard.object(forKey: Self.onScreenGamepadKey) as? Bool ?? false) {
++            // Apple's on-screen gamepad comes back on launch once turned on in the ••• menu.
 +            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
 +                guard let self, self.onScreenGamepad == nil else { return }
 +                self.connectOnScreenGamepad()
