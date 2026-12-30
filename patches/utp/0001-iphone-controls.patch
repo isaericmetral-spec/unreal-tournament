@@ -1,8 +1,12 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..d3074d2 100644
+index 3efccda..5fa9c23 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
-@@ -224,7 +224,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -221,10 +221,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+     private let engineBridge = UT99EngineBridge()
+     private let backdropLayer = CAGradientLayer()
+     private let touchOverlay = GoldenPadTouchOverlay()
++    private var touchOverlayTopConstraint: NSLayoutConstraint?
      private static let touchInputEnabledKey = "ut99.touch.enabled"
      private static let pointerCaptureEnabledKey = "ut99.pointer.capture.enabled"
      private static let pointerSensitivityKey = "ut99.pointer.sensitivity"
@@ -11,7 +15,7 @@ index 3efccda..d3074d2 100644
      private static let gameplayMovementKeyUsages: Set<Int> = [
          UIKeyboardHIDUsage.keyboardW.rawValue,
          UIKeyboardHIDUsage.keyboardA.rawValue,
-@@ -261,6 +261,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -261,6 +262,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var controllerSampleLastLogAt: [String: TimeInterval] = [:]
      private var controllerSampleWasActive: [String: Bool] = [:]
      private var menuKeyboardPanel: UIVisualEffectView?
@@ -20,7 +24,7 @@ index 3efccda..d3074d2 100644
      private var menuKeyboardLetterButtons: [UIButton] = []
      private var menuKeyboardShifted = false
      private var menuKeyboardCompactOverride: Bool?
-@@ -597,6 +599,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -597,6 +600,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      override func viewDidLoad() {
          super.viewDidLoad()
@@ -28,7 +32,21 @@ index 3efccda..d3074d2 100644
          controllerUserInteractionEnabled = false
          NSLog("UT99 controller event root active uiInteraction=false")
          // The game shell and EctoPad reference are deliberately dark. Pinning
-@@ -989,6 +992,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -681,10 +685,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+ 
+         touchOverlay.translatesAutoresizingMaskIntoConstraints = false
+         view.addSubview(touchOverlay)
++        let overlayTop = touchOverlay.topAnchor.constraint(equalTo: view.topAnchor)
++        touchOverlayTopConstraint = overlayTop
+         NSLayoutConstraint.activate([
+             touchOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+             touchOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+-            touchOverlay.topAnchor.constraint(equalTo: view.topAnchor),
++            overlayTop,
+             touchOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+         ])
+ 
+@@ -989,6 +995,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          guard hostState != next else { return }
          NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
          hostState = next
@@ -43,7 +61,7 @@ index 3efccda..d3074d2 100644
          updatePointerCapturePreference(reason: "host-state-\(next.rawValue)")
          refreshHostMenu()
          updateOnboardingPanel()
-@@ -1076,11 +1087,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1076,11 +1090,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var pointerSensitivity: Float {
          let defaults = UserDefaults.standard
          guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
@@ -57,7 +75,7 @@ index 3efccda..d3074d2 100644
      }
  
      private var shouldRequestPointerCapture: Bool {
-@@ -1127,9 +1138,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1127,9 +1141,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          setPointerCaptureEnabled(!isPointerCaptureEnabled)
      }
  
@@ -88,7 +106,7 @@ index 3efccda..d3074d2 100644
              ?? Self.pointerSensitivityPresets[0]
          UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
          NSLog("UT99 pointer sensitivity value=%.2f", next)
-@@ -2778,14 +2809,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2778,14 +2812,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ) { [weak self] in
                  self?.togglePointerCaptureEnabled()
              })
@@ -115,7 +133,7 @@ index 3efccda..d3074d2 100644
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive ? "ESCAPE / BACK" : "OPEN UT MENU",
                  symbol: "escape"
-@@ -2802,6 +2837,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2802,6 +2840,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                      self?.toggleMenuTextKeyboard()
                  })
              }
@@ -134,7 +152,7 @@ index 3efccda..d3074d2 100644
          } else if hostState == .crashed && isGameDataReady() {
              stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
                  self?.closeHostMenuPanel()
-@@ -3019,6 +3066,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3019,6 +3069,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          NSLog("UT99 touch text keyboard dismissed mode=host-panel")
      }
  
@@ -295,7 +313,7 @@ index 3efccda..d3074d2 100644
      private func toggleMenuTextKeyboard() {
          closeHostMenuPanel()
          if menuKeyboardPanel == nil {
-@@ -3094,7 +3295,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3094,7 +3298,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
              self?.showControlsInfo()
          })
@@ -304,7 +322,7 @@ index 3efccda..d3074d2 100644
          for value in [0.75, 1.0, 1.5, 2.0] {
              let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
              let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
-@@ -3232,9 +3433,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3232,9 +3436,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchScaleSlider = size
  
          let lookSensitivity = UISlider()
@@ -316,7 +334,7 @@ index 3efccda..d3074d2 100644
          lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
          lookSensitivity.accessibilityLabel = "Look sensitivity"
          lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
-@@ -3489,7 +3690,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3489,7 +3693,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      }
  
      private func controlsSummary() -> String {
@@ -325,6 +343,55 @@ index 3efccda..d3074d2 100644
          let invert = UserDefaults.standard.bool(forKey: "ut99.input.invertLookY")
          let sensitivityText = String(format: "%.2gx", sensitivity)
          let configuration = UT99TouchConfiguration.load()
+@@ -4533,6 +4737,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+ 
+     private func currentRendererViewportFrame() -> CGRect {
+         let insets = view.safeAreaInsets
++        if let fold = activeHorizontalFold() {
++            let left = max(insets.left, 4)
++            let right = max(insets.right, 4)
++            let top = max(insets.top, 4)
++            return CGRect(x: left, y: top,
++                          width: max(1, view.bounds.width - left - right),
++                          height: max(1, fold.minY - top))
++        }
+         return UT99TouchLayoutGeometry.rendererFrame(
+             canvasSize: view.bounds.size,
+             safeInsets: UT99TouchInsets(
+@@ -4702,6 +4914,33 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+         }
+     }
+ 
++    override func viewWillLayoutSubviews() {
++        super.viewWillLayoutSubviews()
++        // Console mode on a folded iPhone Duo: the game above the fold, the
++        // touch controls below it. Reading the fold here lets UIKit's
++        // observation tracking lay out again when the device folds or opens.
++        let overlayTop = activeHorizontalFold()?.maxY ?? 0
++        if touchOverlayTopConstraint?.constant != overlayTop {
++            touchOverlayTopConstraint?.constant = overlayTop
++            NSLog("UT99 fold layout overlayTop=%.1f", overlayTop)
++        }
++    }
++
++    /// The fold of an iPhone Duo held like a handheld console (tabletop pose):
++    /// an active, horizontal division region. Nil on every other iPhone and pose.
++    private func activeHorizontalFold() -> CGRect? {
++#if compiler(>=6.4)
++        if #available(iOS 27.1, *) {
++            if let fold = view.reservedRegions(kind: .division).first(where: { $0.isActive })?.frame,
++               fold.width > fold.height, fold.minY > view.bounds.height * 0.25,
++               fold.maxY < view.bounds.height * 0.85 {
++                return fold
++            }
++        }
++#endif
++        return nil
++    }
++
+     override func viewDidLayoutSubviews() {
+         super.viewDidLayoutSubviews()
+         backdropLayer.frame = view.bounds
 diff --git a/Sources/UT99Host/UT99EngineBridge.swift b/Sources/UT99Host/UT99EngineBridge.swift
 index 36f349f..44a92db 100644
 --- a/Sources/UT99Host/UT99EngineBridge.swift
