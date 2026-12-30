@@ -1,12 +1,14 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..0f9944e 100644
+index 3efccda..6db6f9f 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
-@@ -221,10 +221,13 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -221,10 +221,15 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private let engineBridge = UT99EngineBridge()
      private let backdropLayer = CAGradientLayer()
      private let touchOverlay = GoldenPadTouchOverlay()
 +    private var touchOverlayTopConstraint: NSLayoutConstraint?
++    private let consolePad = UT99ConsolePadView()
++    private var consolePadActive = false
 +    private var engineModeTimer: Timer?
 +    private var lastEngineGameplayCapture: Bool?
      private static let touchInputEnabledKey = "ut99.touch.enabled"
@@ -17,7 +19,7 @@ index 3efccda..0f9944e 100644
      private static let gameplayMovementKeyUsages: Set<Int> = [
          UIKeyboardHIDUsage.keyboardW.rawValue,
          UIKeyboardHIDUsage.keyboardA.rawValue,
-@@ -261,6 +264,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -261,6 +266,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var controllerSampleLastLogAt: [String: TimeInterval] = [:]
      private var controllerSampleWasActive: [String: Bool] = [:]
      private var menuKeyboardPanel: UIVisualEffectView?
@@ -26,7 +28,7 @@ index 3efccda..0f9944e 100644
      private var menuKeyboardLetterButtons: [UIButton] = []
      private var menuKeyboardShifted = false
      private var menuKeyboardCompactOverride: Bool?
-@@ -597,6 +602,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -597,6 +604,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      override func viewDidLoad() {
          super.viewDidLoad()
@@ -34,7 +36,7 @@ index 3efccda..0f9944e 100644
          controllerUserInteractionEnabled = false
          NSLog("UT99 controller event root active uiInteraction=false")
          // The game shell and EctoPad reference are deliberately dark. Pinning
-@@ -681,10 +687,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -681,10 +689,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
          touchOverlay.translatesAutoresizingMaskIntoConstraints = false
          view.addSubview(touchOverlay)
@@ -48,7 +50,7 @@ index 3efccda..0f9944e 100644
              touchOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
          ])
  
-@@ -704,6 +712,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -704,6 +714,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                  return
              }
              self.engineBridge.publishTouchAction(action, pressed: pressed)
@@ -63,7 +65,19 @@ index 3efccda..0f9944e 100644
          }
          touchOverlay.onMove = { [weak self] value, active in
              guard let self else { return }
-@@ -989,6 +1005,17 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -719,6 +737,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+         touchOverlay.onLook = { [weak self] value, active in
+             self?.engineBridge.publishTouchLook(value, active: active)
+         }
++        consolePad.isHidden = true
++        consolePad.onAction = touchOverlay.onAction
++        consolePad.onMove = touchOverlay.onMove
++        consolePad.onLook = touchOverlay.onLook
++        view.insertSubview(consolePad, aboveSubview: touchOverlay)
+         configureAppleIntegrations()
+ 
+         let eyebrow = UILabel()
+@@ -989,6 +1012,17 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          guard hostState != next else { return }
          NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
          hostState = next
@@ -81,7 +95,7 @@ index 3efccda..0f9944e 100644
          updatePointerCapturePreference(reason: "host-state-\(next.rawValue)")
          refreshHostMenu()
          updateOnboardingPanel()
-@@ -1076,11 +1103,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1076,11 +1110,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var pointerSensitivity: Float {
          let defaults = UserDefaults.standard
          guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
@@ -95,7 +109,7 @@ index 3efccda..0f9944e 100644
      }
  
      private var shouldRequestPointerCapture: Bool {
-@@ -1127,9 +1154,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1127,9 +1161,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          setPointerCaptureEnabled(!isPointerCaptureEnabled)
      }
  
@@ -126,7 +140,45 @@ index 3efccda..0f9944e 100644
              ?? Self.pointerSensitivityPresets[0]
          UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
          NSLog("UT99 pointer sensitivity value=%.2f", next)
-@@ -2766,8 +2813,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1687,8 +1741,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+             releaseTouchInputs()
+         }
+         touchInputWasVisible = !shouldHide
+-        touchOverlay.isHidden = shouldHide
+-        touchOverlay.isUserInteractionEnabled = !shouldHide
++        touchOverlay.isHidden = shouldHide || consolePadActive
++        touchOverlay.isUserInteractionEnabled = !shouldHide && !consolePadActive
++        if shouldHide || !consolePadActive { consolePad.releaseAll() }
++        consolePad.isHidden = shouldHide || !consolePadActive
++        consolePad.menuMode = originalMenuInputActive
+         // Keep a visible, usable menu pointer when touch controls are disabled
+         // or controller input hides the combat overlay. This also prevents a
+         // BACK press that merely closes a stock dialog from stranding the user
+@@ -1798,6 +1855,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+     private func releaseTouchInputs() {
+         gameSurfaceInputView.releasePointer()
+         touchOverlay.releaseActiveInputs()
++        consolePad.releaseAll()
+         engineBridge.releaseMenuCursor()
+         engineBridge.publishTouchLook(.zero, active: false)
+     }
+@@ -1816,6 +1874,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+         }
+         gameSurfaceInputView.setInputMode(active ? .originalMenu : .gameplayLook)
+         touchOverlay.setMenuInteractionActive(active)
++        consolePad.menuMode = active
+         if active {
+             engineBridge.beginMenuCursor(canvasSize: currentRendererViewportFrame().size)
+             updateControllerFallbackMenuCursor()
+@@ -2091,6 +2150,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+             guard let self, self.originalMenuInputActive == menu else { return }
+             self.gameSurfaceInputView.setInputMode(menu ? .originalMenu : .gameplayLook)
+             self.touchOverlay.setMenuInteractionActive(menu)
++            self.consolePad.menuMode = menu
+             self.updateTouchVisibility()
+             self.refreshHostMenu()
+         }
+@@ -2766,8 +2826,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ))
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive
@@ -137,7 +189,7 @@ index 3efccda..0f9944e 100644
                  symbol: originalMenuInputActive ? "gamecontroller.fill" : "cursorarrow.motionlines"
              ) { [weak self] in
                  self?.toggleTouchInterfaceMode()
-@@ -2778,14 +2825,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2778,14 +2838,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ) { [weak self] in
                  self?.togglePointerCaptureEnabled()
              })
@@ -164,7 +216,7 @@ index 3efccda..0f9944e 100644
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive ? "ESCAPE / BACK" : "OPEN UT MENU",
                  symbol: "escape"
-@@ -2802,6 +2853,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2802,6 +2866,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                      self?.toggleMenuTextKeyboard()
                  })
              }
@@ -183,7 +235,7 @@ index 3efccda..0f9944e 100644
          } else if hostState == .crashed && isGameDataReady() {
              stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
                  self?.closeHostMenuPanel()
-@@ -3019,6 +3082,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3019,6 +3095,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          NSLog("UT99 touch text keyboard dismissed mode=host-panel")
      }
  
@@ -344,7 +396,7 @@ index 3efccda..0f9944e 100644
      private func toggleMenuTextKeyboard() {
          closeHostMenuPanel()
          if menuKeyboardPanel == nil {
-@@ -3094,7 +3311,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3094,7 +3324,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
              self?.showControlsInfo()
          })
@@ -353,7 +405,7 @@ index 3efccda..0f9944e 100644
          for value in [0.75, 1.0, 1.5, 2.0] {
              let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
              let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
-@@ -3232,9 +3449,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3232,9 +3462,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchScaleSlider = size
  
          let lookSensitivity = UISlider()
@@ -365,7 +417,7 @@ index 3efccda..0f9944e 100644
          lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
          lookSensitivity.accessibilityLabel = "Look sensitivity"
          lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
-@@ -3489,7 +3706,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3489,7 +3719,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      }
  
      private func controlsSummary() -> String {
@@ -374,7 +426,26 @@ index 3efccda..0f9944e 100644
          let invert = UserDefaults.standard.bool(forKey: "ut99.input.invertLookY")
          let sensitivityText = String(format: "%.2gx", sensitivity)
          let configuration = UT99TouchConfiguration.load()
-@@ -4533,6 +4750,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4453,7 +4683,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+             return
+         }
+ 
+-        if #available(iOS 16.0, *) {
++        if #available(iOS 16.0, *), !consolePadActive {
++            // The Duo's inner display ignores the landscape lock: asking again
++            // on every layout pass there only costs time.
+             hostWindow.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+             scene.requestGeometryUpdate(
+                 UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .landscapeRight)
+@@ -4480,6 +4712,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+             engineView.frame = rendererFrame
+             engineView.bounds = CGRect(origin: .zero, size: rendererFrame.size)
+             engineView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
++            if consolePadActive { limitRenderScale(in: engineView, to: 2) }
+             engineView.setNeedsLayout()
+             engineView.layoutIfNeeded()
+             engineBridge.updateMenuCursorCanvasSize(rendererFrame.size)
+@@ -4533,6 +4766,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      private func currentRendererViewportFrame() -> CGRect {
          let insets = view.safeAreaInsets
@@ -389,7 +460,7 @@ index 3efccda..0f9944e 100644
          return UT99TouchLayoutGeometry.rendererFrame(
              canvasSize: view.bounds.size,
              safeInsets: UT99TouchInsets(
-@@ -4702,6 +4927,61 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4702,6 +4943,85 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          }
      }
  
@@ -398,10 +469,34 @@ index 3efccda..0f9944e 100644
 +        // Console mode on a folded iPhone Duo: the game above the fold, the
 +        // touch controls below it. Reading the fold here lets UIKit's
 +        // observation tracking lay out again when the device folds or opens.
-+        let overlayTop = activeHorizontalFold()?.maxY ?? 0
++        let fold = activeHorizontalFold()
++        let overlayTop = fold?.maxY ?? 0
 +        if touchOverlayTopConstraint?.constant != overlayTop {
 +            touchOverlayTopConstraint?.constant = overlayTop
 +            NSLog("UT99 fold layout overlayTop=%.1f", overlayTop)
++        }
++        if let fold {
++            consolePad.frame = CGRect(x: 0, y: fold.maxY, width: view.bounds.width,
++                                      height: max(1, view.bounds.height - fold.maxY))
++        }
++        if consolePadActive != (fold != nil) {
++            consolePadActive = fold != nil
++            NSLog("UT99 console pad active=%@", consolePadActive ? "true" : "false")
++            updateTouchVisibility()
++        }
++    }
++
++    /// The Duo's inner display renders at @3x; drawing the game at @2x there
++    /// cuts the pixels per frame by more than half.
++    private func limitRenderScale(in root: UIView, to scale: CGFloat) {
++        var pending = [root]
++        while let candidate = pending.popLast() {
++            if candidate.layer is CAMetalLayer, candidate.contentScaleFactor > scale {
++                candidate.contentScaleFactor = scale
++                candidate.setNeedsLayout()
++                NSLog("UT99 renderer scale limited to %.1f", scale)
++            }
++            pending.append(contentsOf: candidate.subviews)
 +        }
 +    }
 +
@@ -451,6 +546,346 @@ index 3efccda..0f9944e 100644
      override func viewDidLayoutSubviews() {
          super.viewDidLayoutSubviews()
          backdropLayer.frame = view.bounds
+@@ -5104,3 +5424,339 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+ 
+     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+ }
++
++/// A game controller drawn in the lower half of a folded iPhone Duo: two
++/// sticks, a d-pad, four face buttons, shoulder buttons and OPTIONS, laid out
++/// like a console pad. It sends the same actions as UTP's touch overlay.
++final class UT99ConsolePadView: UIView {
++    typealias Action = GoldenPadTouchOverlay.Action
++
++    var onAction: ((Action, Bool) -> Void)?
++    var onMove: ((CGPoint, Bool) -> Void)?
++    var onLook: ((CGPoint, Bool) -> Void)?
++
++    /// Menu mode: left stick moves UT's cursor, ✕ / R2 click, ○ goes back.
++    var menuMode = false {
++        didSet {
++            guard menuMode != oldValue else { return }
++            releaseAll()
++            updateLabels()
++        }
++    }
++
++    private enum Control: Hashable {
++        case leftStick, rightStick
++        case cross, circle, square, triangle
++        case dUp, dDown, dLeft, dRight
++        case l1, l2, r1, r2, options
++    }
++
++    private final class PadButton: UIView {
++        let label = UILabel()
++        override init(frame: CGRect) {
++            super.init(frame: frame)
++            isUserInteractionEnabled = false
++            layer.borderWidth = 1.5
++            label.textAlignment = .center
++            label.numberOfLines = 2
++            label.adjustsFontSizeToFitWidth = true
++            label.minimumScaleFactor = 0.5
++            label.textColor = .white
++            addSubview(label)
++        }
++        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
++        override func layoutSubviews() {
++            super.layoutSubviews()
++            label.frame = bounds.insetBy(dx: 3, dy: 3)
++        }
++    }
++
++    private let body = UIView()
++    private var buttons: [Control: PadButton] = [:]
++    private let leftBase = UIView(), leftThumb = UIView()
++    private let rightBase = UIView(), rightThumb = UIView()
++    private var touchControls: [ObjectIdentifier: Control] = [:]
++    private var pressed: [Control: Action] = [:]
++    private var leftValue = CGPoint.zero
++    private var rightValue = CGPoint.zero
++    private var rightActive = false
++    private var lookLink: CADisplayLink?
++
++    override init(frame: CGRect) {
++        super.init(frame: frame)
++        isMultipleTouchEnabled = true
++        backgroundColor = UIColor(red: 0.02, green: 0.028, blue: 0.055, alpha: 1)
++        body.isUserInteractionEnabled = false
++        body.backgroundColor = UIColor(white: 0.13, alpha: 1)
++        body.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
++        body.layer.borderWidth = 1
++        addSubview(body)
++        for (base, thumb) in [(leftBase, leftThumb), (rightBase, rightThumb)] {
++            base.isUserInteractionEnabled = false
++            base.backgroundColor = UIColor(white: 0.06, alpha: 1)
++            base.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
++            base.layer.borderWidth = 1.5
++            thumb.isUserInteractionEnabled = false
++            thumb.backgroundColor = UIColor(white: 0.32, alpha: 1)
++            thumb.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
++            thumb.layer.borderWidth = 1
++            addSubview(base)
++            addSubview(thumb)
++        }
++        let all: [Control] = [.cross, .circle, .square, .triangle, .dUp, .dDown, .dLeft, .dRight,
++                              .l1, .l2, .r1, .r2, .options]
++        for control in all {
++            let button = PadButton()
++            buttons[control] = button
++            addSubview(button)
++        }
++        updateLabels()
++    }
++
++    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
++
++    private func style(_ control: Control) -> (symbol: String, color: UIColor) {
++        switch control {
++        case .cross: return ("✕", UIColor(red: 0.45, green: 0.62, blue: 1.0, alpha: 1))
++        case .circle: return ("○", UIColor(red: 1.0, green: 0.42, blue: 0.45, alpha: 1))
++        case .square: return ("□", UIColor(red: 0.95, green: 0.55, blue: 0.85, alpha: 1))
++        case .triangle: return ("△", UIColor(red: 0.35, green: 0.9, blue: 0.75, alpha: 1))
++        case .dUp: return ("▲", UIColor.white)
++        case .dDown: return ("▼", UIColor.white)
++        case .dLeft: return ("◀", UIColor.white)
++        case .dRight: return ("▶", UIColor.white)
++        case .l1: return ("L1", UIColor.white)
++        case .l2: return ("L2", UIColor.white)
++        case .r1: return ("R1", UIColor.white)
++        case .r2: return ("R2", UIColor.white)
++        case .options, .leftStick, .rightStick: return ("", UIColor.white)
++        }
++    }
++
++    /// What each control does now; nil means it does nothing in this mode.
++    private func action(for control: Control) -> Action? {
++        if menuMode {
++            switch control {
++            case .cross, .r2: return .primaryFire
++            case .circle, .options: return .pause
++            default: return nil
++            }
++        }
++        switch control {
++        case .r2: return .primaryFire
++        case .l2: return .alternateFire
++        case .cross, .dUp: return .jump
++        case .circle, .dDown: return .crouch
++        case .square: return .use
++        case .triangle, .r1, .dRight: return .nextWeapon
++        case .l1, .dLeft: return .previousWeapon
++        case .options: return .pause
++        case .leftStick, .rightStick: return nil
++        }
++    }
++
++    private func title(for action: Action?) -> String {
++        guard let action else { return "" }
++        switch action {
++        case .primaryFire, .leftPrimaryFire: return menuMode ? "OK" : "TIR"
++        case .alternateFire: return "TIR 2"
++        case .jump: return "SAUT"
++        case .crouch: return "ACCROUPI"
++        case .use: return "OBJET"
++        case .nextWeapon: return "ARME +"
++        case .previousWeapon: return "ARME −"
++        case .scoreboard: return "SCORES"
++        case .pause: return menuMode ? "RETOUR" : "MENU"
++        }
++    }
++
++    private func updateLabels() {
++        for (control, button) in buttons {
++            let (symbol, color) = style(control)
++            let act = action(for: control)
++            let text = NSMutableAttributedString()
++            if !symbol.isEmpty {
++                text.append(NSAttributedString(string: symbol, attributes: [
++                    .font: UIFont.systemFont(ofSize: 17, weight: .heavy), .foregroundColor: color]))
++            }
++            let name = control == .options ? (menuMode ? "RETOUR" : "MENU") : title(for: act)
++            if !name.isEmpty {
++                if text.length > 0 { text.append(NSAttributedString(string: "\n")) }
++                text.append(NSAttributedString(string: name, attributes: [
++                    .font: UIFont.systemFont(ofSize: 10, weight: .bold), .foregroundColor: UIColor.white]))
++            }
++            button.label.attributedText = text
++            button.alpha = act == nil ? 0.35 : 1
++        }
++    }
++
++    override func layoutSubviews() {
++        super.layoutSubviews()
++        let w = bounds.width, h = bounds.height
++        guard w > 0, h > 0 else { return }
++        body.frame = bounds.insetBy(dx: 6, dy: 6)
++        body.layer.cornerRadius = min(h * 0.22, 60)
++        let unit = min(w / 9.5, h / 5.2)
++        func place(_ control: Control, x: CGFloat, y: CGFloat, size: CGSize, round: Bool = true) {
++            guard let button = buttons[control] else { return }
++            button.bounds.size = size
++            button.center = CGPoint(x: x, y: y)
++            button.layer.cornerRadius = round ? min(size.width, size.height) / 2 : 10
++            let (_, color) = style(control)
++            button.backgroundColor = UIColor(white: 0.2, alpha: 1)
++            button.layer.borderColor = color.withAlphaComponent(0.6).cgColor
++        }
++        // Shoulders along the top edge.
++        let shoulder = CGSize(width: unit * 1.7, height: unit * 0.7)
++        place(.l2, x: w * 0.12, y: h * 0.11, size: shoulder, round: false)
++        place(.l1, x: w * 0.30, y: h * 0.11, size: shoulder, round: false)
++        place(.r1, x: w * 0.70, y: h * 0.11, size: shoulder, round: false)
++        place(.r2, x: w * 0.88, y: h * 0.11, size: shoulder, round: false)
++        place(.options, x: w * 0.5, y: h * 0.11, size: CGSize(width: unit * 1.3, height: unit * 0.6), round: false)
++        // D-pad, upper left.
++        let dpad = CGPoint(x: w * 0.17, y: h * 0.42)
++        let key = CGSize(width: unit * 0.95, height: unit * 0.95)
++        place(.dUp, x: dpad.x, y: dpad.y - unit, size: key, round: false)
++        place(.dDown, x: dpad.x, y: dpad.y + unit, size: key, round: false)
++        place(.dLeft, x: dpad.x - unit, y: dpad.y, size: key, round: false)
++        place(.dRight, x: dpad.x + unit, y: dpad.y, size: key, round: false)
++        // Face buttons, upper right.
++        let face = CGPoint(x: w * 0.83, y: h * 0.42)
++        let faceSize = CGSize(width: unit * 1.1, height: unit * 1.1)
++        place(.triangle, x: face.x, y: face.y - unit * 1.05, size: faceSize)
++        place(.cross, x: face.x, y: face.y + unit * 1.05, size: faceSize)
++        place(.square, x: face.x - unit * 1.05, y: face.y, size: faceSize)
++        place(.circle, x: face.x + unit * 1.05, y: face.y, size: faceSize)
++        // Sticks, lower centre.
++        let stick = unit * 2.1
++        for (base, thumb, x) in [(leftBase, leftThumb, w * 0.36), (rightBase, rightThumb, w * 0.64)] {
++            base.bounds.size = CGSize(width: stick, height: stick)
++            base.center = CGPoint(x: x, y: h * 0.74)
++            base.layer.cornerRadius = stick / 2
++            thumb.bounds.size = CGSize(width: stick * 0.5, height: stick * 0.5)
++            thumb.layer.cornerRadius = stick * 0.25
++        }
++        updateThumbs()
++    }
++
++    private func updateThumbs() {
++        let travel = leftBase.bounds.width * 0.3
++        leftThumb.center = CGPoint(x: leftBase.center.x + leftValue.x * travel,
++                                   y: leftBase.center.y - leftValue.y * travel)
++        rightThumb.center = CGPoint(x: rightBase.center.x + rightValue.x * travel,
++                                    y: rightBase.center.y + rightValue.y * travel)
++    }
++
++    private func control(at point: CGPoint) -> Control? {
++        let stickReach = leftBase.bounds.width * 0.75
++        if hypot(point.x - leftBase.center.x, point.y - leftBase.center.y) < stickReach { return .leftStick }
++        if hypot(point.x - rightBase.center.x, point.y - rightBase.center.y) < stickReach { return .rightStick }
++        var best: (Control, CGFloat)?
++        for (control, button) in buttons {
++            let distance = hypot(point.x - button.center.x, point.y - button.center.y)
++            let reach = max(button.bounds.width, button.bounds.height) * 0.75
++            if distance < reach, distance < (best?.1 ?? .infinity) { best = (control, distance) }
++        }
++        return best?.0
++    }
++
++    private func stickValue(_ point: CGPoint, base: UIView) -> CGPoint {
++        let radius = max(base.bounds.width * 0.5, 1)
++        var x = (point.x - base.center.x) / radius
++        var y = (point.y - base.center.y) / radius
++        let length = hypot(x, y)
++        if length > 1 { x /= length; y /= length }
++        return CGPoint(x: x, y: y)
++    }
++
++    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
++        for touch in touches {
++            guard let hit = control(at: touch.location(in: self)) else { continue }
++            touchControls[ObjectIdentifier(touch)] = hit
++            switch hit {
++            case .leftStick, .rightStick: track(touch, control: hit)
++            default:
++                guard let act = action(for: hit) else { continue }
++                pressed[hit] = act
++                buttons[hit]?.backgroundColor = UIColor(white: 0.45, alpha: 1)
++                onAction?(act, true)
++            }
++        }
++    }
++
++    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
++        for touch in touches {
++            guard let control = touchControls[ObjectIdentifier(touch)],
++                  control == .leftStick || control == .rightStick else { continue }
++            track(touch, control: control)
++        }
++    }
++
++    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { finish(touches) }
++    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { finish(touches) }
++
++    private func track(_ touch: UITouch, control: Control) {
++        let point = touch.location(in: self)
++        if control == .leftStick {
++            let raw = stickValue(point, base: leftBase)
++            leftValue = CGPoint(x: raw.x, y: -raw.y)
++            onMove?(leftValue, true)
++        } else {
++            rightValue = stickValue(point, base: rightBase)
++            rightActive = true
++            if lookLink == nil {
++                let link = CADisplayLink(target: self, selector: #selector(publishLook))
++                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
++                link.add(to: .main, forMode: .common)
++                lookLink = link
++            }
++        }
++        updateThumbs()
++    }
++
++    @objc private func publishLook() {
++        guard rightActive else { return }
++        onLook?(UT99TouchInputTuning.floatingStickLook(rightValue), true)
++    }
++
++    private func finish(_ touches: Set<UITouch>) {
++        for touch in touches {
++            guard let control = touchControls.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
++            switch control {
++            case .leftStick:
++                leftValue = .zero
++                onMove?(.zero, false)
++            case .rightStick:
++                stopLook()
++            default:
++                if let action = pressed.removeValue(forKey: control) {
++                    buttons[control]?.backgroundColor = UIColor(white: 0.2, alpha: 1)
++                    onAction?(action, false)
++                }
++            }
++        }
++        updateThumbs()
++    }
++
++    private func stopLook() {
++        let wasActive = rightActive || lookLink != nil
++        lookLink?.invalidate()
++        lookLink = nil
++        rightActive = false
++        rightValue = .zero
++        if wasActive { onLook?(.zero, false) }
++    }
++
++    func releaseAll() {
++        for (control, action) in pressed {
++            buttons[control]?.backgroundColor = UIColor(white: 0.2, alpha: 1)
++            onAction?(action, false)
++        }
++        pressed.removeAll()
++        touchControls.removeAll()
++        if leftValue != .zero { onMove?(.zero, false) }
++        leftValue = .zero
++        stopLook()
++        updateThumbs()
++    }
++}
 diff --git a/Sources/UT99Host/UT99EngineBridge.swift b/Sources/UT99Host/UT99EngineBridge.swift
 index 36f349f..44a92db 100644
 --- a/Sources/UT99Host/UT99EngineBridge.swift
