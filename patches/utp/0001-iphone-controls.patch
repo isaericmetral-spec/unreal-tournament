@@ -1,5 +1,5 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..c6ee9e8 100644
+index 3efccda..2d570f7 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
 @@ -221,10 +221,15 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
@@ -122,7 +122,7 @@ index 3efccda..c6ee9e8 100644
          setPointerCaptureEnabled(!isPointerCaptureEnabled)
      }
  
-+    private static let aimSpeedPresets: [Double] = [0.1, 0.15, 0.25, 0.4, 0.6, 0.9, 1.3, 2.0]
++    private static let aimSpeedPresets: [Double] = [0.1, 0.15, 0.25, 0.4, 0.6, 0.9, 1.3, 2.0, 3.0]
 +
 +    private var aimSpeed: Double {
 +        let value = UserDefaults.standard.double(forKey: "ut99.input.lookSensitivity")
@@ -574,7 +574,7 @@ index 3efccda..c6ee9e8 100644
      override func viewDidLayoutSubviews() {
          super.viewDidLayoutSubviews()
          backdropLayer.frame = view.bounds
-@@ -5104,3 +5450,380 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -5104,3 +5450,382 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
  }
@@ -911,7 +911,9 @@ index 3efccda..c6ee9e8 100644
 +
 +    @objc private func publishLook() {
 +        guard rightActive else { return }
-+        onLook?(UT99TouchInputTuning.floatingStickLook(rightValue, maximumPerFrame: 0.011), true)
++        let look = UT99TouchInputTuning.floatingStickLook(rightValue, maximumPerFrame: 0.011)
++        // Turning left and right needs more speed than looking up and down.
++        onLook?(CGPoint(x: look.x * 1.6, y: look.y), true)
 +    }
 +
 +    private func finish(_ touches: Set<UITouch>) {
