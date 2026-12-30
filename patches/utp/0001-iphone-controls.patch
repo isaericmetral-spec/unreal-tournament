@@ -1,5 +1,5 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..2d570f7 100644
+index 3efccda..5da04f0 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
 @@ -221,10 +221,15 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
@@ -19,16 +19,17 @@ index 3efccda..2d570f7 100644
      private static let gameplayMovementKeyUsages: Set<Int> = [
          UIKeyboardHIDUsage.keyboardW.rawValue,
          UIKeyboardHIDUsage.keyboardA.rawValue,
-@@ -261,6 +266,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -261,6 +266,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var controllerSampleLastLogAt: [String: TimeInterval] = [:]
      private var controllerSampleWasActive: [String: Bool] = [:]
      private var menuKeyboardPanel: UIVisualEffectView?
 +    private var onScreenGamepad: GCVirtualController?
 +    private static let onScreenGamepadKey = "ut99.onscreen.gamepad.enabled"
++    private static let consoleSplitKey = "ut99.consoleSplit.enabled"
      private var menuKeyboardLetterButtons: [UIButton] = []
      private var menuKeyboardShifted = false
      private var menuKeyboardCompactOverride: Bool?
-@@ -597,6 +604,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -597,6 +605,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      override func viewDidLoad() {
          super.viewDidLoad()
@@ -37,7 +38,7 @@ index 3efccda..2d570f7 100644
          controllerUserInteractionEnabled = false
          NSLog("UT99 controller event root active uiInteraction=false")
          // The game shell and EctoPad reference are deliberately dark. Pinning
-@@ -681,10 +690,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -681,10 +691,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
          touchOverlay.translatesAutoresizingMaskIntoConstraints = false
          view.addSubview(touchOverlay)
@@ -51,7 +52,7 @@ index 3efccda..2d570f7 100644
              touchOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
          ])
  
-@@ -704,11 +715,21 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -704,11 +716,21 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                  return
              }
              self.engineBridge.publishTouchAction(action, pressed: pressed)
@@ -74,7 +75,7 @@ index 3efccda..2d570f7 100644
              } else {
                  self.engineBridge.publishTouchMove(value, active: active)
              }
-@@ -719,6 +740,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -719,6 +741,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchOverlay.onLook = { [weak self] value, active in
              self?.engineBridge.publishTouchLook(value, active: active)
          }
@@ -86,7 +87,7 @@ index 3efccda..2d570f7 100644
          configureAppleIntegrations()
  
          let eyebrow = UILabel()
-@@ -989,6 +1015,17 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -989,6 +1016,17 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          guard hostState != next else { return }
          NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
          hostState = next
@@ -104,7 +105,7 @@ index 3efccda..2d570f7 100644
          updatePointerCapturePreference(reason: "host-state-\(next.rawValue)")
          refreshHostMenu()
          updateOnboardingPanel()
-@@ -1076,11 +1113,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1076,11 +1114,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var pointerSensitivity: Float {
          let defaults = UserDefaults.standard
          guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
@@ -118,7 +119,7 @@ index 3efccda..2d570f7 100644
      }
  
      private var shouldRequestPointerCapture: Bool {
-@@ -1127,9 +1164,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1127,9 +1165,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          setPointerCaptureEnabled(!isPointerCaptureEnabled)
      }
  
@@ -149,7 +150,7 @@ index 3efccda..2d570f7 100644
              ?? Self.pointerSensitivityPresets[0]
          UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
          NSLog("UT99 pointer sensitivity value=%.2f", next)
-@@ -1687,8 +1744,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1687,8 +1745,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              releaseTouchInputs()
          }
          touchInputWasVisible = !shouldHide
@@ -163,7 +164,7 @@ index 3efccda..2d570f7 100644
          // Keep a visible, usable menu pointer when touch controls are disabled
          // or controller input hides the combat overlay. This also prevents a
          // BACK press that merely closes a stock dialog from stranding the user
-@@ -1798,6 +1858,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1798,6 +1859,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private func releaseTouchInputs() {
          gameSurfaceInputView.releasePointer()
          touchOverlay.releaseActiveInputs()
@@ -171,7 +172,7 @@ index 3efccda..2d570f7 100644
          engineBridge.releaseMenuCursor()
          engineBridge.publishTouchLook(.zero, active: false)
      }
-@@ -1816,6 +1877,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1816,6 +1878,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          }
          gameSurfaceInputView.setInputMode(active ? .originalMenu : .gameplayLook)
          touchOverlay.setMenuInteractionActive(active)
@@ -179,7 +180,7 @@ index 3efccda..2d570f7 100644
          if active {
              engineBridge.beginMenuCursor(canvasSize: currentRendererViewportFrame().size)
              updateControllerFallbackMenuCursor()
-@@ -2091,6 +2153,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2091,6 +2154,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              guard let self, self.originalMenuInputActive == menu else { return }
              self.gameSurfaceInputView.setInputMode(menu ? .originalMenu : .gameplayLook)
              self.touchOverlay.setMenuInteractionActive(menu)
@@ -187,7 +188,7 @@ index 3efccda..2d570f7 100644
              self.updateTouchVisibility()
              self.refreshHostMenu()
          }
-@@ -2766,8 +2829,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2766,8 +2830,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ))
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive
@@ -198,19 +199,32 @@ index 3efccda..2d570f7 100644
                  symbol: originalMenuInputActive ? "gamecontroller.fill" : "cursorarrow.motionlines"
              ) { [weak self] in
                  self?.toggleTouchInterfaceMode()
-@@ -2778,14 +2841,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2778,14 +2842,42 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ) { [weak self] in
                  self?.togglePointerCaptureEnabled()
              })
 -            if isPointerCaptureEnabled {
-+            if consolePadActive {
++            if traitCollection.userInterfaceIdiom == .phone,
++               view.bounds.width < view.bounds.height * 1.6 {
++                let split = UserDefaults.standard.object(forKey: Self.consoleSplitKey) as? Bool ?? true
                  stack.addArrangedSubview(hostPanelButton(
 -                    pointerSensitivityTitle,
 -                    symbol: "speedometer"
-+                    consolePad.showsShell ? "AFFICHAGE : MANETTE COMPLÈTE" : "AFFICHAGE : TOUCHES SEULES",
-+                    symbol: "gamecontroller.fill"
++                    split ? "ÉCRAN : JEU + MANETTE" : "ÉCRAN : JEU EN PLEIN ÉCRAN",
++                    symbol: "rectangle.split.1x2"
                  ) { [weak self] in
 -                    self?.cyclePointerSensitivity()
++                    guard let self else { return }
++                    UserDefaults.standard.set(!split, forKey: Self.consoleSplitKey)
++                    self.view.setNeedsLayout()
++                    self.toggleMenu()
++                })
++            }
++            if consolePadActive {
++                stack.addArrangedSubview(hostPanelButton(
++                    consolePad.showsShell ? "AFFICHAGE : MANETTE COMPLÈTE" : "AFFICHAGE : TOUCHES SEULES",
++                    symbol: "gamecontroller.fill"
++                ) { [weak self] in
 +                    guard let self else { return }
 +                    self.consolePad.showsShell.toggle()
 +                    UserDefaults.standard.set(self.consolePad.showsShell, forKey: UT99ConsolePadView.showsShellKey)
@@ -232,7 +246,7 @@ index 3efccda..2d570f7 100644
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive ? "ESCAPE / BACK" : "OPEN UT MENU",
                  symbol: "escape"
-@@ -2802,6 +2880,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2802,6 +2894,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                      self?.toggleMenuTextKeyboard()
                  })
              }
@@ -251,7 +265,7 @@ index 3efccda..2d570f7 100644
          } else if hostState == .crashed && isGameDataReady() {
              stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
                  self?.closeHostMenuPanel()
-@@ -3019,6 +3109,172 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3019,6 +3123,172 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          NSLog("UT99 touch text keyboard dismissed mode=host-panel")
      }
  
@@ -424,7 +438,7 @@ index 3efccda..2d570f7 100644
      private func toggleMenuTextKeyboard() {
          closeHostMenuPanel()
          if menuKeyboardPanel == nil {
-@@ -3094,7 +3350,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3094,7 +3364,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
              self?.showControlsInfo()
          })
@@ -433,7 +447,7 @@ index 3efccda..2d570f7 100644
          for value in [0.75, 1.0, 1.5, 2.0] {
              let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
              let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
-@@ -3232,9 +3488,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3232,9 +3502,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchScaleSlider = size
  
          let lookSensitivity = UISlider()
@@ -445,7 +459,7 @@ index 3efccda..2d570f7 100644
          lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
          lookSensitivity.accessibilityLabel = "Look sensitivity"
          lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
-@@ -3489,7 +3745,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3489,7 +3759,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      }
  
      private func controlsSummary() -> String {
@@ -454,7 +468,7 @@ index 3efccda..2d570f7 100644
          let invert = UserDefaults.standard.bool(forKey: "ut99.input.invertLookY")
          let sensitivityText = String(format: "%.2gx", sensitivity)
          let configuration = UT99TouchConfiguration.load()
-@@ -4453,7 +4709,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4453,7 +4723,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              return
          }
  
@@ -465,7 +479,7 @@ index 3efccda..2d570f7 100644
              hostWindow.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
              scene.requestGeometryUpdate(
                  UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .landscapeRight)
-@@ -4480,6 +4738,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4480,6 +4752,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              engineView.frame = rendererFrame
              engineView.bounds = CGRect(origin: .zero, size: rendererFrame.size)
              engineView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -473,7 +487,7 @@ index 3efccda..2d570f7 100644
              engineView.setNeedsLayout()
              engineView.layoutIfNeeded()
              engineBridge.updateMenuCursorCanvasSize(rendererFrame.size)
-@@ -4533,6 +4792,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4533,6 +4806,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      private func currentRendererViewportFrame() -> CGRect {
          let insets = view.safeAreaInsets
@@ -488,7 +502,7 @@ index 3efccda..2d570f7 100644
          return UT99TouchLayoutGeometry.rendererFrame(
              canvasSize: view.bounds.size,
              safeInsets: UT99TouchInsets(
-@@ -4702,6 +4969,85 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4702,6 +4983,92 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          }
      }
  
@@ -552,6 +566,7 @@ index 3efccda..2d570f7 100644
 +    /// an active, horizontal division region, or the middle of the inner
 +    /// display held upright. Nil on every other iPhone and pose.
 +    private func activeHorizontalFold() -> CGRect? {
++        guard UserDefaults.standard.object(forKey: Self.consoleSplitKey) as? Bool ?? true else { return nil }
 +#if compiler(>=6.4)
 +        if #available(iOS 27.1, *) {
 +            if let fold = view.reservedRegions(kind: .division).first(where: { $0.isActive })?.frame,
@@ -565,8 +580,14 @@ index 3efccda..2d570f7 100644
 +        // means the iPhone Duo's inner display, which ignores that lock.
 +        // Split it at its hinge, in the middle.
 +        let bounds = view.bounds
-+        if traitCollection.userInterfaceIdiom == .phone, bounds.height > bounds.width * 1.2 {
++        guard traitCollection.userInterfaceIdiom == .phone, bounds.width > 0, bounds.height > 0 else { return nil }
++        if bounds.height > bounds.width * 1.2 {
 +            return CGRect(x: 0, y: bounds.height / 2 - 20, width: bounds.width, height: 40)
++        }
++        // Landscape on the inner display (about 1.4:1, where other iPhones
++        // are over 2:1): the game in the upper 60 %, the pad below it.
++        if bounds.width >= bounds.height, bounds.width < bounds.height * 1.6 {
++            return CGRect(x: 0, y: bounds.height * 0.6 - 4, width: bounds.width, height: 8)
 +        }
 +        return nil
 +    }
@@ -574,7 +595,7 @@ index 3efccda..2d570f7 100644
      override func viewDidLayoutSubviews() {
          super.viewDidLayoutSubviews()
          backdropLayer.frame = view.bounds
-@@ -5104,3 +5450,382 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -5104,3 +5471,398 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
  }
@@ -799,24 +820,39 @@ index 3efccda..2d570f7 100644
 +            button.backgroundColor = UIColor(white: 0.2, alpha: 1)
 +            button.layer.borderColor = color.withAlphaComponent(0.6).cgColor
 +        }
-+        // Triggers and bumpers along the top edge.
++        // A wide pad (landscape: the game above takes 60 %) spreads out; a
++        // tall one (upright: half the screen) stacks bumpers under triggers.
++        let wide = w > h * 2.2
 +        let shoulder = CGSize(width: unit * 1.7, height: unit * 0.65)
-+        place(.l2, x: w * 0.17, y: h * 0.06, size: shoulder, round: false)
-+        place(.r2, x: w * 0.83, y: h * 0.06, size: shoulder, round: false)
-+        place(.l1, x: w * 0.17, y: h * 0.15, size: shoulder, round: false)
-+        place(.r1, x: w * 0.83, y: h * 0.15, size: shoulder, round: false)
++        if wide {
++            place(.l2, x: w * 0.08, y: h * 0.12, size: shoulder, round: false)
++            place(.l1, x: w * 0.22, y: h * 0.12, size: shoulder, round: false)
++            place(.r1, x: w * 0.78, y: h * 0.12, size: shoulder, round: false)
++            place(.r2, x: w * 0.92, y: h * 0.12, size: shoulder, round: false)
++        } else {
++            place(.l2, x: w * 0.17, y: h * 0.06, size: shoulder, round: false)
++            place(.r2, x: w * 0.83, y: h * 0.06, size: shoulder, round: false)
++            place(.l1, x: w * 0.17, y: h * 0.15, size: shoulder, round: false)
++            place(.r1, x: w * 0.83, y: h * 0.15, size: shoulder, round: false)
++        }
 +        // Touchpad in the middle, OPTIONS beside it.
-+        place(.touchpad, x: w * 0.5, y: h * 0.30, size: CGSize(width: w * 0.26, height: h * 0.26), round: false)
-+        place(.options, x: w * 0.70, y: h * 0.27, size: CGSize(width: unit * 0.9, height: unit * 0.5))
-+        // D-pad, upper left.
-+        let dpad = CGPoint(x: w * 0.17, y: h * 0.48)
++        if wide {
++            place(.touchpad, x: w * 0.5, y: h * 0.27, size: CGSize(width: w * 0.2, height: h * 0.28), round: false)
++            place(.options, x: w * 0.66, y: h * 0.27, size: CGSize(width: unit * 0.9, height: unit * 0.5))
++        } else {
++            place(.touchpad, x: w * 0.5, y: h * 0.30, size: CGSize(width: w * 0.26, height: h * 0.26), round: false)
++            place(.options, x: w * 0.70, y: h * 0.27, size: CGSize(width: unit * 0.9, height: unit * 0.5))
++        }
++        let clusterY = h * (wide ? 0.55 : 0.48)
++        // D-pad, left.
++        let dpad = CGPoint(x: w * 0.17, y: clusterY)
 +        let key = CGSize(width: unit * 0.95, height: unit * 0.95)
 +        place(.dUp, x: dpad.x, y: dpad.y - unit, size: key, round: false)
 +        place(.dDown, x: dpad.x, y: dpad.y + unit, size: key, round: false)
 +        place(.dLeft, x: dpad.x - unit, y: dpad.y, size: key, round: false)
 +        place(.dRight, x: dpad.x + unit, y: dpad.y, size: key, round: false)
-+        // Face buttons, upper right.
-+        let face = CGPoint(x: w * 0.82, y: h * 0.48)
++        // Face buttons, right.
++        let face = CGPoint(x: w * (wide ? 0.83 : 0.82), y: clusterY)
 +        let faceSize = CGSize(width: unit * 1.1, height: unit * 1.1)
 +        place(.triangle, x: face.x, y: face.y - unit * 1.0, size: faceSize)
 +        place(.cross, x: face.x, y: face.y + unit * 1.0, size: faceSize)
@@ -824,9 +860,10 @@ index 3efccda..2d570f7 100644
 +        place(.circle, x: face.x + unit * 1.0, y: face.y, size: faceSize)
 +        // Sticks, lower centre.
 +        let stick = unit * 1.8
-+        for (base, thumb, x) in [(leftBase, leftThumb, w * 0.35), (rightBase, rightThumb, w * 0.65)] {
++        let stickXs: (CGFloat, CGFloat) = wide ? (0.36, 0.64) : (0.35, 0.65)
++        for (base, thumb, x) in [(leftBase, leftThumb, w * stickXs.0), (rightBase, rightThumb, w * stickXs.1)] {
 +            base.bounds.size = CGSize(width: stick, height: stick)
-+            base.center = CGPoint(x: x, y: h * 0.70)
++            base.center = CGPoint(x: x, y: h * (wide ? 0.66 : 0.70))
 +            base.layer.cornerRadius = stick / 2
 +            thumb.bounds.size = CGSize(width: stick * 0.56, height: stick * 0.56)
 +            thumb.layer.cornerRadius = stick * 0.28
