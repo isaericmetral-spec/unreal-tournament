@@ -34,6 +34,7 @@ workflows:
         script: |
           xcodebuild -version
           PADMINT_HOME="$CM_BUILD_DIR/.padmint-home" /usr/bin/python3 scripts/github-build.py utp --out "$CM_BUILD_DIR/out"
+          for ipa in "$CM_BUILD_DIR"/out/*.ipa; do scripts/clean-ipa.sh "$ipa"; done
           ls -la "$CM_BUILD_DIR/out"
     artifacts:
       - out/*.ipa
