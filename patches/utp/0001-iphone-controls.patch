@@ -1,12 +1,14 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..01f1bbc 100644
+index 3efccda..0f9944e 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
-@@ -221,10 +221,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -221,10 +221,13 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private let engineBridge = UT99EngineBridge()
      private let backdropLayer = CAGradientLayer()
      private let touchOverlay = GoldenPadTouchOverlay()
 +    private var touchOverlayTopConstraint: NSLayoutConstraint?
++    private var engineModeTimer: Timer?
++    private var lastEngineGameplayCapture: Bool?
      private static let touchInputEnabledKey = "ut99.touch.enabled"
      private static let pointerCaptureEnabledKey = "ut99.pointer.capture.enabled"
      private static let pointerSensitivityKey = "ut99.pointer.sensitivity"
@@ -15,7 +17,7 @@ index 3efccda..01f1bbc 100644
      private static let gameplayMovementKeyUsages: Set<Int> = [
          UIKeyboardHIDUsage.keyboardW.rawValue,
          UIKeyboardHIDUsage.keyboardA.rawValue,
-@@ -261,6 +262,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -261,6 +264,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var controllerSampleLastLogAt: [String: TimeInterval] = [:]
      private var controllerSampleWasActive: [String: Bool] = [:]
      private var menuKeyboardPanel: UIVisualEffectView?
@@ -24,7 +26,7 @@ index 3efccda..01f1bbc 100644
      private var menuKeyboardLetterButtons: [UIButton] = []
      private var menuKeyboardShifted = false
      private var menuKeyboardCompactOverride: Bool?
-@@ -597,6 +600,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -597,6 +602,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      override func viewDidLoad() {
          super.viewDidLoad()
@@ -32,7 +34,7 @@ index 3efccda..01f1bbc 100644
          controllerUserInteractionEnabled = false
          NSLog("UT99 controller event root active uiInteraction=false")
          // The game shell and EctoPad reference are deliberately dark. Pinning
-@@ -681,10 +685,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -681,10 +687,12 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
          touchOverlay.translatesAutoresizingMaskIntoConstraints = false
          view.addSubview(touchOverlay)
@@ -46,7 +48,7 @@ index 3efccda..01f1bbc 100644
              touchOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
          ])
  
-@@ -704,6 +710,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -704,6 +712,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                  return
              }
              self.engineBridge.publishTouchAction(action, pressed: pressed)
@@ -61,10 +63,13 @@ index 3efccda..01f1bbc 100644
          }
          touchOverlay.onMove = { [weak self] value, active in
              guard let self else { return }
-@@ -989,6 +1003,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -989,6 +1005,17 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          guard hostState != next else { return }
          NSLog("UT99 host state %@ -> %@ reason=%@", hostState.rawValue, next.rawValue, reason)
          hostState = next
++        if next == .running && engineModeTimer == nil {
++            startFollowingEngineMode()
++        }
 +        if next == .running && onScreenGamepad == nil
 +            && (UserDefaults.standard.object(forKey: Self.onScreenGamepadKey) as? Bool ?? false) {
 +            // Apple's on-screen gamepad comes back on launch once turned on in the ••• menu.
@@ -76,7 +81,7 @@ index 3efccda..01f1bbc 100644
          updatePointerCapturePreference(reason: "host-state-\(next.rawValue)")
          refreshHostMenu()
          updateOnboardingPanel()
-@@ -1076,11 +1098,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1076,11 +1103,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      private var pointerSensitivity: Float {
          let defaults = UserDefaults.standard
          guard defaults.object(forKey: Self.pointerSensitivityKey) != nil else { return 0.35 }
@@ -90,7 +95,7 @@ index 3efccda..01f1bbc 100644
      }
  
      private var shouldRequestPointerCapture: Bool {
-@@ -1127,9 +1149,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -1127,9 +1154,29 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          setPointerCaptureEnabled(!isPointerCaptureEnabled)
      }
  
@@ -121,7 +126,7 @@ index 3efccda..01f1bbc 100644
              ?? Self.pointerSensitivityPresets[0]
          UserDefaults.standard.set(next, forKey: Self.pointerSensitivityKey)
          NSLog("UT99 pointer sensitivity value=%.2f", next)
-@@ -2766,8 +2808,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2766,8 +2813,8 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ))
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive
@@ -132,7 +137,7 @@ index 3efccda..01f1bbc 100644
                  symbol: originalMenuInputActive ? "gamecontroller.fill" : "cursorarrow.motionlines"
              ) { [weak self] in
                  self?.toggleTouchInterfaceMode()
-@@ -2778,14 +2820,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2778,14 +2825,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              ) { [weak self] in
                  self?.togglePointerCaptureEnabled()
              })
@@ -159,7 +164,7 @@ index 3efccda..01f1bbc 100644
              stack.addArrangedSubview(hostPanelButton(
                  originalMenuInputActive ? "ESCAPE / BACK" : "OPEN UT MENU",
                  symbol: "escape"
-@@ -2802,6 +2848,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -2802,6 +2853,18 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
                      self?.toggleMenuTextKeyboard()
                  })
              }
@@ -178,7 +183,7 @@ index 3efccda..01f1bbc 100644
          } else if hostState == .crashed && isGameDataReady() {
              stack.addArrangedSubview(hostPanelButton("TRY NORMAL START", symbol: "play.fill") { [weak self] in
                  self?.closeHostMenuPanel()
-@@ -3019,6 +3077,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3019,6 +3082,160 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          NSLog("UT99 touch text keyboard dismissed mode=host-panel")
      }
  
@@ -339,7 +344,7 @@ index 3efccda..01f1bbc 100644
      private func toggleMenuTextKeyboard() {
          closeHostMenuPanel()
          if menuKeyboardPanel == nil {
-@@ -3094,7 +3306,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3094,7 +3311,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
              UserDefaults.standard.set(!invert, forKey: "ut99.input.invertLookY")
              self?.showControlsInfo()
          })
@@ -348,7 +353,7 @@ index 3efccda..01f1bbc 100644
          for value in [0.75, 1.0, 1.5, 2.0] {
              let marker = abs(value - sensitivity) < 0.01 ? " ✓" : ""
              let sensitivityTitle = "Look sensitivity: " + String(format: "%.2gx", value) + marker
-@@ -3232,9 +3444,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3232,9 +3449,9 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          touchScaleSlider = size
  
          let lookSensitivity = UISlider()
@@ -360,7 +365,7 @@ index 3efccda..01f1bbc 100644
          lookSensitivity.minimumTrackTintColor = UIColor(red: 0.35, green: 0.92, blue: 0.88, alpha: 1)
          lookSensitivity.accessibilityLabel = "Look sensitivity"
          lookSensitivity.addTarget(self, action: #selector(touchLookSensitivityChanged(_:)), for: .valueChanged)
-@@ -3489,7 +3701,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -3489,7 +3706,7 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
      }
  
      private func controlsSummary() -> String {
@@ -369,7 +374,7 @@ index 3efccda..01f1bbc 100644
          let invert = UserDefaults.standard.bool(forKey: "ut99.input.invertLookY")
          let sensitivityText = String(format: "%.2gx", sensitivity)
          let configuration = UT99TouchConfiguration.load()
-@@ -4533,6 +4745,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4533,6 +4750,14 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
  
      private func currentRendererViewportFrame() -> CGRect {
          let insets = view.safeAreaInsets
@@ -384,7 +389,7 @@ index 3efccda..01f1bbc 100644
          return UT99TouchLayoutGeometry.rendererFrame(
              canvasSize: view.bounds.size,
              safeInsets: UT99TouchInsets(
-@@ -4702,6 +4922,41 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4702,6 +4927,61 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          }
      }
  
@@ -397,6 +402,26 @@ index 3efccda..01f1bbc 100644
 +        if touchOverlayTopConstraint?.constant != overlayTop {
 +            touchOverlayTopConstraint?.constant = overlayTop
 +            NSLog("UT99 fold layout overlayTop=%.1f", overlayTop)
++        }
++    }
++
++    /// Follow the game: when a match takes the mouse (UT's menu closed) the
++    /// touch controls switch to gameplay (stick, FIRE, JUMP, weapons); when
++    /// UT's menu opens they switch to the menu cursor. Only changes act, so a
++    /// manual choice in the ••• menu stays until the game changes state.
++    private func startFollowingEngineMode() {
++        engineModeTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
++            MainActor.assumeIsolated {
++                guard let self, self.hostState == .running else { return }
++                let gameplay = self.engineBridge.isGameplayMouseCaptureEnabled()
++                defer { self.lastEngineGameplayCapture = gameplay }
++                guard let last = self.lastEngineGameplayCapture, last != gameplay else { return }
++                if gameplay == self.originalMenuInputActive {
++                    NSLog("UT99 engine mode changed gameplay=%@: following it",
++                          gameplay ? "true" : "false")
++                    self.selectTouchInterfaceMode(menu: !gameplay)
++                }
++            }
 +        }
 +    }
 +
