@@ -18,23 +18,10 @@ workflows:
         script: |
           xcodebuild -version
           PADMINT_HOME="$CM_BUILD_DIR/.padmint-home" /usr/bin/python3 scripts/github-build.py utp --out "$CM_BUILD_DIR/out"
+          # One file name per build, so an older download can't be mistaken for it.
+          stamp="$(date -u +%d%m-%H%M)-$(git rev-parse --short HEAD)"
+          for ipa in "$CM_BUILD_DIR"/out/*.ipa; do mv "$ipa" "$CM_BUILD_DIR/out/UTP-$stamp.ipa"; done
           ls -la "$CM_BUILD_DIR/out"
     artifacts:
       - out/*.ipa
 
-  utp-iphone-duo:
-    name: UTP for iPhone Duo
-    instance_type: mac_mini_m2
-    max_build_duration: 90
-    environment:
-      # The iOS 27.1+ SDK is needed for the fold (console mode on iPhone Duo).
-      xcode: 27.2
-    scripts:
-      - name: Build UTP
-        script: |
-          xcodebuild -version
-          PADMINT_HOME="$CM_BUILD_DIR/.padmint-home" /usr/bin/python3 scripts/github-build.py utp --out "$CM_BUILD_DIR/out"
-          for ipa in "$CM_BUILD_DIR"/out/*.ipa; do scripts/clean-ipa.sh "$ipa"; done
-          ls -la "$CM_BUILD_DIR/out"
-    artifacts:
-      - out/*.ipa

@@ -1,5 +1,5 @@
 diff --git a/Sources/UT99Host/GameViewController.swift b/Sources/UT99Host/GameViewController.swift
-index 3efccda..eee3f64 100644
+index 3efccda..01f1bbc 100644
 --- a/Sources/UT99Host/GameViewController.swift
 +++ b/Sources/UT99Host/GameViewController.swift
 @@ -221,10 +221,11 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
@@ -384,7 +384,7 @@ index 3efccda..eee3f64 100644
          return UT99TouchLayoutGeometry.rendererFrame(
              canvasSize: view.bounds.size,
              safeInsets: UT99TouchInsets(
-@@ -4702,6 +4922,33 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
+@@ -4702,6 +4922,41 @@ final class GameViewController: GCEventViewController, MTKViewDelegate, UIDocume
          }
      }
  
@@ -401,7 +401,8 @@ index 3efccda..eee3f64 100644
 +    }
 +
 +    /// The fold of an iPhone Duo held like a handheld console (tabletop pose):
-+    /// an active, horizontal division region. Nil on every other iPhone and pose.
++    /// an active, horizontal division region, or the middle of the inner
++    /// display held upright. Nil on every other iPhone and pose.
 +    private func activeHorizontalFold() -> CGRect? {
 +#if compiler(>=6.4)
 +        if #available(iOS 27.1, *) {
@@ -412,6 +413,13 @@ index 3efccda..eee3f64 100644
 +            }
 +        }
 +#endif
++        // Without the iOS 27.1 SDK: UTP is landscape-only, so a tall canvas
++        // means the iPhone Duo's inner display, which ignores that lock.
++        // Split it at its hinge, in the middle.
++        let bounds = view.bounds
++        if traitCollection.userInterfaceIdiom == .phone, bounds.height > bounds.width * 1.2 {
++            return CGRect(x: 0, y: bounds.height / 2 - 20, width: bounds.width, height: 40)
++        }
 +        return nil
 +    }
 +
